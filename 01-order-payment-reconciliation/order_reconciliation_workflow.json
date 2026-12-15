@@ -1,0 +1,304 @@
+{
+  "name": "E-commerce Order Processing & Payment Reconciliation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "aaab21e0-7789-4cc1-9401-b5e8c997543d",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "function order(eventId, orderId, amount, fulfilled = false) {\n  return {\n    type: \"order\",\n    eventId,\n    orderId,\n    amount,\n    currency: \"GBP\",\n    fulfilled\n  };\n}\n\nfunction payment(eventId, orderId, transactionId, amount, status, minute) {\n  return {\n    type: \"payment\",\n    eventId,\n    orderId,\n    transactionId,\n    amount,\n    currency: \"GBP\",\n    status,\n    timestamp: `2026-12-01T10:${String(minute).padStart(2, \"0\")}:00Z`\n  };\n}\n\nconst orders = [\n  order(\"E001\", \"ORD101\", 1200),\n  order(\"E001\", \"ORD101\", 1200),\n  order(\"E002\", \"ORD102\", 2500),\n  order(\"E003\", \"ORD103\", 1800),\n  order(\"E004\", \"ORD104\", 3000),\n  order(\"E005\", \"ORD105\", 1500),\n  order(\"E006\", \"ORD106\", 4000),\n  order(\"E007\", \"ORD106\", 4500),\n  order(\"E008\", \"ORD107\", 2200, true),\n  order(\"E009\", \"ORD108\", 1000)\n];\n\nconst payments = [\n  payment(\"P001\", \"ORD101\", \"TX101\", 1200, \"paid\", 1),\n  payment(\"P001\", \"ORD101\", \"TX101\", 1200, \"paid\", 1),\n  payment(\"P002\", \"ORD102\", \"TX102\", 2500, \"failed\", 2),\n  payment(\"P003\", \"ORD102\", \"TX102\", 2500, \"paid\", 5),\n  payment(\"P004\", \"ORD104\", \"TX104\", 2800, \"paid\", 6),\n  payment(\"P005\", \"ORD105\", \"TX105\", 1500, \"failed\", 7),\n  payment(\"P006\", \"ORD106\", \"TX106\", 4000, \"paid\", 8),\n  payment(\"P007\", \"ORD107\", \"TX107\", 2200, \"paid\", 9),\n  payment(\"P008\", \"ORD108\", \"TX108A\", 1000, \"paid\", 10),\n  payment(\"P009\", \"ORD108\", \"TX108B\", 1000, \"paid\", 11),\n  payment(\"P010\", \"ORD109\", \"TX109\", 900, \"paid\", 12)\n];\n\nreturn [...orders, ...payments].map(event => ({ json: event }));\n"
+      },
+      "id": "1db500ba-bee2-4ffa-ac37-2e49df2989d5",
+      "name": "Generate Test Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const items = $input.all();\nconst uniqueEvents = new Map();\n\nfor (const item of items) {\n  const record = { ...item.json };\n  record.type = String(record.type ?? \"\").trim().toLowerCase();\n  record.eventId = String(record.eventId ?? \"\").trim().toUpperCase();\n  record.orderId = String(record.orderId ?? \"\").trim().toUpperCase();\n  record.currency = String(record.currency ?? \"\").trim().toUpperCase();\n\n  if (\n    !record.eventId ||\n    !record.orderId ||\n    ![\"order\", \"payment\"].includes(record.type) ||\n    !Number.isSafeInteger(record.amount) ||\n    record.amount <= 0 ||\n    !record.currency\n  ) {\n    throw new Error(\"Invalid event: \" + record.eventId);\n  }\n\n  if (record.type === \"order\") {\n    if (typeof record.fulfilled !== \"boolean\") {\n      throw new Error(\"Invalid fulfilment status\");\n    }\n  }\n\n  if (record.type === \"payment\") {\n    record.status = String(record.status ?? \"\").trim().toLowerCase();\n    record.transactionId = String(record.transactionId ?? \"\").trim().toUpperCase();\n    if (\n      !record.transactionId ||\n      ![\"paid\", \"failed\", \"pending\"].includes(record.status) ||\n      !Number.isFinite(Date.parse(record.timestamp))\n    ) {\n      throw new Error(\"Invalid payment: \" + record.eventId);\n    }\n    record.timestamp = new Date(record.timestamp).toISOString();\n  }\n\n  const key = `${record.type}:${record.eventId}`;\n  const fingerprint = JSON.stringify(\n    Object.entries(record).sort(([a], [b]) => a.localeCompare(b))\n  );\n  if (uniqueEvents.has(key)) {\n    if (uniqueEvents.get(key).fingerprint !== fingerprint) {\n      throw new Error(\"Conflicting duplicate event: \" + key);\n    }\n    continue;\n  }\n  uniqueEvents.set(key, { record, fingerprint });\n}\nreturn [...uniqueEvents.values()].map(({ record }) => ({ json: record }));\n"
+      },
+      "id": "72141af1-ef44-451b-95f0-55497afc9c97",
+      "name": "Validate and Normalise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const records = $input.all().map(item => item.json);\nconst groups = new Map();\nconst transactionOwners = new Map();\n\nfor (const record of records) {\n  if (!groups.has(record.orderId)) {\n    groups.set(record.orderId, { orders: [], payments: [] });\n  }\n  const group = groups.get(record.orderId);\n  if (record.type === \"order\") {\n    group.orders.push(record);\n  } else {\n    group.payments.push(record);\n    if (!transactionOwners.has(record.transactionId)) {\n      transactionOwners.set(record.transactionId, new Set());\n    }\n    transactionOwners.get(record.transactionId).add(record.orderId);\n  }\n}\n\nconst results = [];\nfor (const [orderId, group] of groups) {\n  const issues = new Set();\n  const order = group.orders[0];\n  const latestPayments = new Map();\n\n  if (!order) issues.add(\"ORDER_NOT_FOUND\");\n  if (order) {\n    const conflictingOrder = group.orders.some(record =>\n      record.amount !== order.amount ||\n      record.currency !== order.currency ||\n      record.fulfilled !== order.fulfilled\n    );\n    if (conflictingOrder) issues.add(\"CONFLICTING_ORDER_DATA\");\n  }\n\n  for (const payment of group.payments) {\n    if (transactionOwners.get(payment.transactionId).size > 1) {\n      issues.add(\"TRANSACTION_LINKED_TO_MULTIPLE_ORDERS\");\n    }\n    const previous = latestPayments.get(payment.transactionId);\n    if (previous && (\n      previous.amount !== payment.amount ||\n      previous.currency !== payment.currency\n    )) {\n      issues.add(\"CONFLICTING_PAYMENT_DATA\");\n    }\n    if (previous && previous.timestamp === payment.timestamp &&\n      previous.status !== payment.status) {\n      issues.add(\"CONFLICTING_PAYMENT_STATUS\");\n    }\n    if (!previous || Date.parse(payment.timestamp) > Date.parse(previous.timestamp)) {\n      latestPayments.set(payment.transactionId, payment);\n    }\n  }\n\n  const transactions = [...latestPayments.values()];\n  const successfulPayments = transactions.filter(payment => payment.status === \"paid\");\n  const paidAmount = successfulPayments.reduce((sum, payment) => sum + payment.amount, 0);\n  if (transactions.length === 0) {\n    issues.add(\"MISSING_PAYMENT\");\n  } else if (successfulPayments.length === 0) {\n    issues.add(\"NO_SUCCESSFUL_PAYMENT\");\n  }\n  if (successfulPayments.length > 1) issues.add(\"MULTIPLE_SUCCESSFUL_PAYMENTS\");\n  if (order && successfulPayments.length > 0) {\n    const currencyMismatch = successfulPayments.some(payment => payment.currency !== order.currency);\n    if (currencyMismatch) {\n      issues.add(\"CURRENCY_MISMATCH\");\n    } else if (paidAmount !== order.amount) {\n      issues.add(\"AMOUNT_MISMATCH\");\n    }\n  }\n\n  let status;\n  if (issues.size > 0) {\n    status = \"REVIEW\";\n  } else if (order.fulfilled) {\n    status = \"ALREADY_FULFILLED\";\n  } else {\n    status = \"READY\";\n  }\n  const comparable = order &&\n    !issues.has(\"CONFLICTING_ORDER_DATA\") &&\n    !issues.has(\"CONFLICTING_PAYMENT_DATA\") &&\n    !issues.has(\"CURRENCY_MISMATCH\");\n  results.push({\n    json: {\n      orderId,\n      expectedAmountPence: order?.amount ?? null,\n      paidAmountPence: issues.has(\"CURRENCY_MISMATCH\") ? null : paidAmount,\n      differencePence: comparable ? paidAmount - order.amount : null,\n      currency: order?.currency ?? null,\n      successfulPayments: successfulPayments.length,\n      transactionIds: transactions.map(payment => payment.transactionId).join(\", \"),\n      orderExists: Boolean(order),\n      previouslyFulfilled: order?.fulfilled ?? false,\n      status,\n      reason: [...issues].join(\"; \") ||\n        (status === \"ALREADY_FULFILLED\" ? \"Previously processed\" : \"All validation checks passed\")\n    }\n  });\n}\nreturn results;\n"
+      },
+      "id": "7cbbf1b1-52ba-401a-9f2a-599061a0384a",
+      "name": "Reconcile Orders and Payments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const records = $input.all().map(item => item.json);\nconst ready = records.filter(r => r.status === \"READY\");\nconst review = records.filter(r => r.status === \"REVIEW\");\nconst skipped = records.filter(r => r.status === \"ALREADY_FULFILLED\");\nconst orders = records.filter(r => r.orderExists);\nconst reconciled = orders.filter(r => r.status === \"READY\" || r.status === \"ALREADY_FULFILLED\");\nconst readyValue = ready.reduce((sum, record) => sum + record.expectedAmountPence, 0);\nreturn [{\n  json: {\n    reconciliationDate: new Date().toISOString(),\n    totalOrders: orders.length,\n    totalReconciliationRecords: records.length,\n    readyForFulfilment: ready.length,\n    exceptions: review.length,\n    alreadyFulfilled: skipped.length,\n    unmatchedPayments: records.filter(r => !r.orderExists).length,\n    reconciliationRate: orders.length ? (reconciled.length / orders.length * 100).toFixed(2) + \"%\" : \"N/A\",\n    readyOrderValueGBP: (readyValue / 100).toFixed(2),\n    allRecordsAccountedFor: records.length === ready.length + review.length + skipped.length\n  }\n}];\n"
+      },
+      "id": "dbe73c1c-48d0-405f-b6ac-601b5bc23235",
+      "name": "Generate Reconciliation Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        900,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9a48c16f-1da9-4417-8185-62b3e759a8e2",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "READY",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Ready"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5caf8d65-55c9-46b0-8cd5-b8a296a9f5e3",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "REVIEW",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Review"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a28ed6e1-cd22-476c-986d-bda4f57cedab",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "ALREADY_FULFILLED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Already fulfilled"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unexpected status"
+        }
+      },
+      "id": "e6fde4e7-820d-46ed-96b2-7bb3608015da",
+      "name": "Route Reconciliation Results",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        900,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return $input.all().map(item => ({\n  json: {\n    ...item.json,\n    action: \"FULFILMENT_SIMULATED\",\n    idempotencyKey: `fulfilment:${item.json.orderId}`,\n    processedAt: new Date().toISOString()\n  }\n}));\n"
+      },
+      "id": "99e34b1a-08ed-48da-b645-ecd770d5d26c",
+      "name": "Simulate Order Fulfilment",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "csv",
+        "binaryPropertyName": "data",
+        "options": {
+          "fileName": "reconciliation_exceptions.csv",
+          "headerRow": true
+        }
+      },
+      "id": "719806aa-e571-4e61-917e-71393c0ca100",
+      "name": "Generate Exception Report",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "return $input.all().map(item => ({\n  json: {\n    ...item.json,\n    action: \"SKIPPED\",\n    message: \"Order has already been fulfilled.\"\n  }\n}));\n"
+      },
+      "id": "aa0c4bb5-6b12-4f7d-8acb-a27998359619",
+      "name": "Skip Previously Fulfilled Orders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate Test Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Test Data": {
+      "main": [
+        [
+          {
+            "node": "Validate and Normalise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate and Normalise": {
+      "main": [
+        [
+          {
+            "node": "Reconcile Orders and Payments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile Orders and Payments": {
+      "main": [
+        [
+          {
+            "node": "Generate Reconciliation Summary",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route Reconciliation Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Reconciliation Results": {
+      "main": [
+        [
+          {
+            "node": "Simulate Order Fulfilment",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Exception Report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip Previously Fulfilled Orders",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Exception Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

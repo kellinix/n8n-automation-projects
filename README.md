@@ -1,0 +1,13 @@
+# Build With Emeka | n8n Automation Projects
+
+Practical, real-world automation tutorials using n8n, JavaScript and AI.
+
+## Projects
+
+| Project | Description |
+| --- | --- |
+| [01 – Order processing and payment reconciliation](01-order-payment-reconciliation/) | Validate synthetic order and payment events, reconcile transactions, route exceptions and produce reports. |
+
+Each project includes instructions and source code. To download everything, choose **Code → Download ZIP** on GitHub, or open a project folder to download individual files. To import a workflow, save the workflow JSON locally and choose **Import from File** in n8n.
+
+These are educational examples, not production-ready financial systems. No live credentials are included.

@@ -1,0 +1,48 @@
+Act as a senior n8n automation engineer.
+
+Build a complete automated customer support ticket classification and routing workflow compatible with self-hosted n8n version 2.x.
+
+Business requirement
+
+An online retailer wants to automatically categorise incoming customer support tickets, assign priorities and route them to the appropriate department.
+
+Workflow requirements
+
+1. Start with a Manual Trigger.
+2. Generate eight synthetic customer support tickets using a Code node. Each ticket must contain a ticket ID, customer name, subject and message.
+3. Create another Code node that classifies tickets into four categories: Billing, Technical, Refund, General.
+4. Assign the following priorities:
+   - Urgent: messages mentioning fraud, unauthorised charges or account security.
+   - High: system failures or inaccessible accounts.
+   - Medium: refund and ordinary billing requests.
+   - Low: general enquiries.
+5. Use a Switch node to route tickets based on their category.
+6. Create four separate output nodes representing Finance, IT Support, Customer Care and General Support.
+7. Generate a separate management summary showing the total number of tickets, category breakdown and priority breakdown.
+
+Test data
+
+Use these eight scenarios:
+- T001: Charged twice for an order.
+- T002: Unable to log into account.
+- T003: Requesting a refund.
+- T004: Asking about opening hours.
+- T005: Unauthorised payment.
+- T006: Website not working.
+- T007: Requesting a refund for a damaged product.
+- T008: Asking about delivery options.
+
+Technical requirements
+
+- Use only built-in n8n nodes.
+- Use JavaScript for classification.
+- Use explicit, deterministic keyword rules.
+- Use valid n8n node types and connections.
+- Keep the workflow inactive by default.
+- Do not use external APIs or credentials.
+- Arrange the nodes neatly on the canvas.
+- Add a fallback route for unrecognised categories.
+- Validate the JSON structure and node references.
+- Return the complete workflow as a downloadable JSON file named customer_support_automation.json.
+
+Also provide the expected execution results so I can verify the workflow.

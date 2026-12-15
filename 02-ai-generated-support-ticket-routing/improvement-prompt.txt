@@ -1,0 +1,11 @@
+Modify the existing n8n workflow.
+
+Add a separate escalation branch that captures all urgent tickets, regardless of their original department.
+
+Urgent tickets should still go to their original department but should also be routed to a node named Escalate to Management.
+
+Simulate the escalation without sending real emails or notifications.
+
+Preserve all existing functionality and update the management summary to include the number of escalated tickets.
+
+Generate the complete updated workflow as a downloadable JSON file.

@@ -1,0 +1,395 @@
+{
+  "name": "Customer Support Ticket Classification and Routing",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "6e651704-9086-4018-acb1-cfe5cc7bb05c",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Eight synthetic tickets; each becomes a separate n8n item.\nconst tickets = [\n  {\n    \"ticket_id\": \"T001\",\n    \"customer_name\": \"Amelia Clarke\",\n    \"subject\": \"Charged twice for an order\",\n    \"message\": \"I was charged twice for the same order. Please check my duplicate payment.\"\n  },\n  {\n    \"ticket_id\": \"T002\",\n    \"customer_name\": \"Oliver Patel\",\n    \"subject\": \"Unable to log into account\",\n    \"message\": \"I am unable to log into my account and cannot access my order history.\"\n  },\n  {\n    \"ticket_id\": \"T003\",\n    \"customer_name\": \"Isla Morgan\",\n    \"subject\": \"Requesting a refund\",\n    \"message\": \"I would like to request a refund for my recent purchase.\"\n  },\n  {\n    \"ticket_id\": \"T004\",\n    \"customer_name\": \"Noah Williams\",\n    \"subject\": \"Opening hours enquiry\",\n    \"message\": \"Could you tell me your opening hours on Saturdays?\"\n  },\n  {\n    \"ticket_id\": \"T005\",\n    \"customer_name\": \"Mia Ahmed\",\n    \"subject\": \"Unauthorised payment\",\n    \"message\": \"I noticed an unauthorised payment on my card. I believe this may be fraud.\"\n  },\n  {\n    \"ticket_id\": \"T006\",\n    \"customer_name\": \"Leo Thompson\",\n    \"subject\": \"Website not working\",\n    \"message\": \"Your website is not working and the checkout page keeps crashing.\"\n  },\n  {\n    \"ticket_id\": \"T007\",\n    \"customer_name\": \"Ava Robinson\",\n    \"subject\": \"Refund for damaged product\",\n    \"message\": \"My product arrived damaged. I would like a refund, please.\"\n  },\n  {\n    \"ticket_id\": \"T008\",\n    \"customer_name\": \"Oscar Evans\",\n    \"subject\": \"Delivery options enquiry\",\n    \"message\": \"What delivery options do you offer for online orders?\"\n  }\n];\nreturn tickets.map(ticket => ({ json: ticket }));"
+      },
+      "id": "b037b6c3-e946-4c2c-af72-06e857fe3343",
+      "name": "Generate Support Tickets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Run once for all items. Match explicit keywords in subject and message.\n// Priority is independent of category; urgent signals always win.\nconst rules = {\n  urgentPayment: /\\b(?:fraud(?:ulent)?|unauthori[sz]ed\\s+(?:charges?|payments?|transactions?|purchases?|debits?)|unrecogni[sz]ed\\s+(?:charges?|payments?|transactions?)|stolen\\s+card)\\b/,\n  urgentSecurity: /\\b(?:account\\s+security|security\\s+breach|hacked|compromised\\s+account|account\\s+compromised|suspicious\\s+(?:login|activity)|unauthori[sz]ed\\s+access|account\\s+takeover)\\b/,\n  highTechnical: /\\b(?:unable\\s+to\\s+(?:log\\s*in|sign\\s*in|access)|(?:cannot|can\\s*not|can't)\\s+(?:log\\s*in|sign\\s*in|access)|(?:locked\\s+out|account\\s+(?:is\\s+)?(?:locked|inaccessible)|inaccessible\\s+account)|(?:website|site|system|app|checkout)(?:\\s+page)?\\s+(?:is\\s+)?(?:not\\s+working|down|unavailable|failing|(?:keeps\\s+)?crashing)|system\\s+failures?|server\\s+errors?|login\\s+(?:failure|error|issue|problem)|technical\\s+(?:issue|failure|problem)|error\\s+(?:message|code))\\b/,\n  refund: /\\b(?:refunds?|refunded|money\\s+back|return\\s+(?:an?\\s+|my\\s+|the\\s+)?(?:item|product|order)|damaged\\s+(?:item|product|goods))\\b/,\n  billing: /\\b(?:billing|bills?|invoices?|payments?|charges?|charged|overcharged|overcharge|duplicate\\s+(?:payment|charge)|double\\s+(?:payment|charge)|receipt|card\\s+payment)\\b/,\n  general: /\\b(?:opening\\s+hours|business\\s+hours|store\\s+hours|delivery|shipping|postage|tracking|order\\s+status|product\\s+(?:information|availability|details)|stock\\s+availability|general\\s+enquir(?:y|ies)|contact\\s+details|store\\s+location)\\b/,\n};\nreturn $input.all().map((item, index) => {\n  const ticket = item.json;\n  const text = `${ticket.subject ?? ''} ${ticket.message ?? ''}`.toLowerCase().replace(/[‘’]/g, \"'\").replace(/[‐‑–—-]/g, ' ').replace(/\\s+/g, ' ').trim();\n  const matches = Object.fromEntries(Object.entries(rules).map(([key, regex]) => [key, regex.test(text)]));\n  let category = 'Unrecognised'; // Exception marker, not a business category.\n  let classification_rule = 'no_keyword_match';\n  // Precedence: financial fraud > account security > technical failure > refund > ordinary billing > general.\n  if (matches.urgentPayment) { category = 'Billing'; classification_rule = 'urgent_payment'; }\n  else if (matches.urgentSecurity) { category = 'Technical'; classification_rule = 'account_security'; }\n  else if (matches.highTechnical) { category = 'Technical'; classification_rule = 'technical_failure'; }\n  else if (matches.refund) { category = 'Refund'; classification_rule = 'refund'; }\n  else if (matches.billing) { category = 'Billing'; classification_rule = 'billing'; }\n  else if (matches.general) { category = 'General'; classification_rule = 'general_enquiry'; }\n  let priority = 'Low';\n  if (matches.urgentPayment || matches.urgentSecurity) priority = 'Urgent';\n  else if (matches.highTechnical) priority = 'High';\n  else if (category === 'Billing' || category === 'Refund') priority = 'Medium';\n  // Unknown tickets have a provisional Low priority pending manual review.\n  return { json: { ...ticket, category, priority, classification_rule, requires_manual_review: category === 'Unrecognised' }, pairedItem: { item: index } };\n});"
+      },
+      "id": "7d42ce0c-a663-4835-bf5e-0713080e3868",
+      "name": "Classify and Prioritise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d4456ae8-4257-42f9-a8ff-09bb5feb83f8",
+                    "leftValue": "={{ String($json.category ?? \"\") }}",
+                    "rightValue": "Billing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Billing"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1cbea222-b5c7-4430-8dbf-6df8eff05a6e",
+                    "leftValue": "={{ String($json.category ?? \"\") }}",
+                    "rightValue": "Technical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Technical"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c209d37a-7f4b-4585-904d-33f8d6d0fecc",
+                    "leftValue": "={{ String($json.category ?? \"\") }}",
+                    "rightValue": "Refund",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Refund"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "9313c627-be7d-43f7-a0ed-a49fb5b2b345",
+                    "leftValue": "={{ String($json.category ?? \"\") }}",
+                    "rightValue": "General",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "General"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "ignoreCase": false,
+          "renameFallbackOutput": "Unrecognised",
+          "allMatchingOutputs": false
+        }
+      },
+      "id": "112a8401-0c31-40c9-9b3e-958685be7da5",
+      "name": "Route by Category",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        784,
+        560
+      ],
+      "notesInFlow": false,
+      "notes": "Each ticket is routed to exactly one output. Unexpected categories go to manual review."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Aggregate the original classified batch once, before departmental routing.\nconst tickets = $input.all().map(item => item.json);\nconst category_breakdown = { Billing: 0, Technical: 0, Refund: 0, General: 0, Unrecognised: 0 };\nconst priority_breakdown = { Urgent: 0, High: 0, Medium: 0, Low: 0 };\nlet unrecognised_priority_count = 0;\nfor (const ticket of tickets) {\n  if (['Billing', 'Technical', 'Refund', 'General'].includes(ticket.category)) category_breakdown[ticket.category]++;\n  else category_breakdown.Unrecognised++;\n  if (['Urgent', 'High', 'Medium', 'Low'].includes(ticket.priority)) priority_breakdown[ticket.priority]++;\n  else unrecognised_priority_count++;\n}\nreturn [{ json: { total_tickets: tickets.length, category_breakdown, priority_breakdown, manual_review_count: category_breakdown.Unrecognised, unrecognised_priority_count, escalated_tickets: priority_breakdown.Urgent } }];"
+      },
+      "id": "2bb57a44-286f-4c66-b926-fb274294f7e3",
+      "name": "Management Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        0
+      ],
+      "notesInFlow": false,
+      "notes": "Counts each classified ticket once. escalated_tickets counts urgent items selected by the parallel simulated escalation rule, not external delivery acknowledgements."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulate departmental assignment; no external system is called.\nreturn $input.all().map((item, index) => ({\n  json: { ...item.json, department: \"Finance\", routing_status: \"assigned\", requires_manual_review: false },\n  pairedItem: { item: index }\n}));"
+      },
+      "id": "66616bbf-f578-4342-9ed5-08c87d37b5ec",
+      "name": "Finance",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulate departmental assignment; no external system is called.\nreturn $input.all().map((item, index) => ({\n  json: { ...item.json, department: \"IT Support\", routing_status: \"assigned\", requires_manual_review: false },\n  pairedItem: { item: index }\n}));"
+      },
+      "id": "ec7b6a7c-b918-4c4b-a2a5-12e0568b6cf6",
+      "name": "IT Support",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        576
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulate departmental assignment; no external system is called.\nreturn $input.all().map((item, index) => ({\n  json: { ...item.json, department: \"Customer Care\", routing_status: \"assigned\", requires_manual_review: false },\n  pairedItem: { item: index }\n}));"
+      },
+      "id": "0756c71e-7618-49a6-bb45-56e135707a70",
+      "name": "Customer Care",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        768
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulate departmental assignment; no external system is called.\nreturn $input.all().map((item, index) => ({\n  json: { ...item.json, department: \"General Support\", routing_status: \"assigned\", requires_manual_review: false },\n  pairedItem: { item: index }\n}));"
+      },
+      "id": "2a2eebaf-fa73-4bcc-a186-36ff45669afd",
+      "name": "General Support",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulate departmental assignment; no external system is called.\nreturn $input.all().map((item, index) => ({\n  json: { ...item.json, department: \"General Support\", routing_status: \"manual_review_required\", requires_manual_review: true },\n  pairedItem: { item: index }\n}));"
+      },
+      "id": "a5b2ff5c-717d-4a6d-965c-80c7cc338ad3",
+      "name": "Fallback - Manual Review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        1120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "346d76bc-f2b3-4d20-8054-b6dbb87b1fb2",
+              "leftValue": "={{ $json.priority }}",
+              "rightValue": "Urgent",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b0e0b9a5-c192-4e09-b3a0-63e2367e42f9",
+      "name": "Is Ticket Urgent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        784,
+        224
+      ],
+      "notesInFlow": false,
+      "notes": "True: escalate independently of category. False: no escalation; normal category routing still runs."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Simulate escalation without sending emails, notifications or external requests.\n// Retain the classified ticket and record the escalation separately from its department.\nconst departments = { Billing: 'Finance', Technical: 'IT Support', Refund: 'Customer Care', General: 'General Support' };\nreturn $input.all().map((item, index) => ({\n  json: {\n    ...item.json,\n    department: Object.hasOwn(departments, item.json.category) ? departments[item.json.category] : 'General Support',\n    escalated: true,\n    escalation_target: 'Management',\n    escalation_status: 'simulated',\n    escalation_reason: 'Urgent priority'\n  },\n  pairedItem: { item: index }\n}));"
+      },
+      "id": "ac314be0-5915-4aea-a5b4-7e8bd94dff98",
+      "name": "Escalate to Management",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1088,
+        224
+      ],
+      "notesInFlow": false,
+      "notes": "Simulated management escalation only. Does not change or replace the original departmental route."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate Support Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Support Tickets": {
+      "main": [
+        [
+          {
+            "node": "Classify and Prioritise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify and Prioritise": {
+      "main": [
+        [
+          {
+            "node": "Route by Category",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Management Summary",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Ticket Urgent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Category": {
+      "main": [
+        [
+          {
+            "node": "Finance",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "IT Support",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Customer Care",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "General Support",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fallback - Manual Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Ticket Urgent?": {
+      "main": [
+        [
+          {
+            "node": "Escalate to Management",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [],
+  "tags": []
+}

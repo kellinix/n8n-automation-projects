@@ -8,6 +8,7 @@ Practical, real-world automation tutorials using n8n, JavaScript and AI.
 | --- | --- |
 | [01 – Order processing and payment reconciliation](01-order-payment-reconciliation/) | Validate synthetic order and payment events, reconcile transactions, route exceptions and produce reports. |
 | [02 – AI-generated customer support ticket routing](02-ai-generated-support-ticket-routing/) | Build a workflow with ChatGPT prompts, classify and route tickets, and add urgent management escalation. |
+| [03 – Codex MCP sales lead qualification](03-codex-mcp-sales-lead-qualification/) | Connect Codex directly to n8n and build a sales lead workflow using prompts (setup and prompts available; exported workflow pending). |
 
 Each project includes instructions and source code. To download everything, choose **Code → Download ZIP** on GitHub, or open a project folder to download individual files. To import a workflow, save the workflow JSON locally and choose **Import from File** in n8n.
 

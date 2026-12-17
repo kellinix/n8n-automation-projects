@@ -1,0 +1,11 @@
+Using the n8n MCP server, modify only the Automated Sales Lead Qualification workflow.
+
+Change the purchase timeline for lead L001 from 15 days to 60 days.
+
+Preserve every other configuration and business rule.
+
+Keep the workflow unpublished.
+
+# Verification (after execution)
+Expected: Hot 1 (£20,000), Warm 3 (£28,000), Cold 2 (£3,500), total £51,500.
+After verifying, restore L001 to 15 days and execute again.

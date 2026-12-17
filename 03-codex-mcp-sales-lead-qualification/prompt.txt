@@ -1,0 +1,44 @@
+Act as a senior n8n automation engineer.
+
+Using the connected n8n MCP server, create a complete workflow directly inside my local n8n instance.
+
+Workflow name: Automated Sales Lead Qualification
+
+Business scenario:
+A sales team receives customer enquiries and wants to automatically classify and prioritise potential customers based on their budget and purchase timeline.
+
+Workflow requirements:
+1. Start with a Manual Trigger.
+2. Generate six synthetic sales leads using a Code node:
+- L001: Budget £15,000, purchase timeline 15 days.
+- L002: Budget £7,000, purchase timeline 60 days.
+- L003: Budget £2,000, purchase timeline 120 days.
+- L004: Budget £20,000, purchase timeline 10 days.
+- L005: Budget £6,000, purchase timeline 45 days.
+- L006: Budget £1,500, purchase timeline 180 days.
+3. Include lead ID, fictional customer name, company name, budget and purchase timeline.
+4. Validate the incoming records. Invalid or missing budgets and timelines must be routed for manual review.
+5. Classify valid leads:
+- Hot: Budget of at least £10,000 AND purchase timeline of 30 days or less.
+- Warm: Not Hot, but budget of at least £5,000 AND purchase timeline of 90 days or less.
+- Cold: All remaining valid leads.
+6. Use a Switch node to route leads:
+- Hot: Assign to Sales Team.
+- Warm: Add to Follow-up Pipeline.
+- Cold: Add to Nurture Campaign.
+- Invalid or unexpected category: Manual Review.
+7. Create an independent Management Summary branch containing total leads, valid and invalid lead counts, number of leads in each category, total potential budget and total budget by category.
+
+Technical requirements:
+- Use the n8n MCP workflow creation tools directly.
+- Do not generate a JSON file for manual import.
+- Use built-in n8n nodes only.
+- Use descriptive node names.
+- Arrange the nodes neatly on the canvas.
+- Use synthetic data and simulated actions only.
+- Do not send emails or call external APIs.
+- Validate all node configurations and connections.
+- Keep the workflow unpublished.
+- Do not modify or delete existing workflows.
+
+Return the created workflow name, workflow ID and expected execution results.

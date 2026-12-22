@@ -1,0 +1,14 @@
+TEST 1 | Invoice details
+
+Read this fictional invoice and return only the invoice number and final total on one line, separated by a comma. Keep the pound sign and two decimal places.
+
+Invoice number: INV-1001
+Subtotal: £220.00
+VAT: £44.00
+Total: £264.00
+
+TEST 2 | Explain automation
+
+Explain what workflow automation is to a 12-year-old using a simple everyday example.
+
+Keep your response under 50 words.

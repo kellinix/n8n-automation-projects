@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "properties": {
+    "invoice_number": {
+      "type": ["string", "null"]
+    },
+    "supplier": {
+      "type": ["string", "null"]
+    },
+    "customer": {
+      "type": ["string", "null"]
+    },
+    "invoice_date": {
+      "type": ["string", "null"]
+    },
+    "due_date": {
+      "type": ["string", "null"]
+    },
+    "currency": {
+      "type": ["string", "null"]
+    },
+    "subtotal": {
+      "type": ["number", "null"]
+    },
+    "vat_amount": {
+      "type": ["number", "null"]
+    },
+    "total": {
+      "type": ["number", "null"]
+    }
+  },
+  "required": [
+    "invoice_number",
+    "supplier",
+    "customer",
+    "invoice_date",
+    "due_date",
+    "currency",
+    "subtotal",
+    "vat_amount",
+    "total"
+  ],
+  "additionalProperties": false
+}

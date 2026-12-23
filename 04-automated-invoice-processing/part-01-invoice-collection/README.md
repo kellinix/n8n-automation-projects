@@ -64,8 +64,8 @@ A Gmail search filter can exclude messages without PDFs before they reach the Co
 
 ## Workflow export
 
-The recorded workflow JSON is pending. The JavaScript and settings above let you build Part 1 manually. No credentials are included.
+[Download the two-node workflow](https://raw.githubusercontent.com/kellinix/n8n-automation-projects/main/04-automated-invoice-processing/part-01-invoice-collection/workflow.json) or [view the JSON](workflow.json). This copy contains the first two nodes from the Part 2 export. Import it into a blank workflow and select your own Gmail credential.
 
 ## Next part
 
-Extract structured invoice fields from the PDF.
+[Extract structured invoice fields with Gemini](../part-02-invoice-extraction/).

@@ -1,0 +1,65 @@
+{
+  "name": "Automated Invoice Processing System - Part 1",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "subject:invoice has:attachment filename:pdf",
+          "readStatus": "both"
+        },
+        "options": {
+          "downloadAttachments": true
+        }
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "1f5fda42-1e1f-4028-84b4-254fce393a02",
+      "name": "Gmail Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = [];\n\nconst emails = $input.all();\n\nfor (let i = 0; i < emails.length; i++) {\n\n  const email = emails[i];\n\n  const attachments = email.binary ?? {};\n\n  for (const [key, file] of Object.entries(attachments)) {\n\n    const fileName = file.fileName ?? \"\";\n\n    const isPdf =\n      file.mimeType === \"application/pdf\" ||\n      fileName.toLowerCase().endsWith(\".pdf\");\n\n    if (!isPdf) continue;\n\n    results.push({\n      json: {\n        emailId: email.json.id ?? null,\n        subject: email.json.subject ?? \"\",\n        fileName: fileName,\n        mimeType: file.mimeType,\n        status: \"READY_FOR_EXTRACTION\"\n      },\n      binary: {\n        data: file\n      },\n      pairedItem: {\n        item: i\n      }\n    });\n  }\n}\n\nreturn results;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "a40c3a2e-92ac-4c75-921c-7ee09cb7c1e4",
+      "name": "Separate PDF Attachments"
+    }
+  ],
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Separate PDF Attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "active": false,
+  "pinData": {}
+}

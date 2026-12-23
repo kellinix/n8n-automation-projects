@@ -1,0 +1,13 @@
+{
+  "output": {
+    "invoice_number": "INV-1001",
+    "supplier": "Northbridge Office Supplies",
+    "customer": "Oakfield Retail Ltd",
+    "invoice_date": "2026-12-17",
+    "due_date": "2027-01-16",
+    "currency": "GBP",
+    "subtotal": 220,
+    "vat_amount": 44,
+    "total": 264
+  }
+}

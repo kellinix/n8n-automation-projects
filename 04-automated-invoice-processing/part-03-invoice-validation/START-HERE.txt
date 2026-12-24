@@ -1,0 +1,20 @@
+Build With Emeka | Invoice Automation, Part 3
+
+Start with 01-Practice-Invoices.json. You only need n8n.
+
+1. Open INV-1001-demo.pdf to see the original £264 bill.
+2. In a blank n8n workflow, open the three-dot menu and choose Import > From file
+   or Import from File. Select 01-Practice-Invoices.json.
+3. Click Execute workflow. Open Check invoices and select Table under Output.
+4. Look at the decision and reason for each row. One invoice is ready.
+   The other three have a wrong total, a missing due date or a repeated number.
+5. Open Try a different total. Change Second invoice total from 280 to 264.
+   Run the entire workflow again. You should see two ready and two for review.
+
+To reset the example, change 264 back to 280 and run the whole workflow.
+The practice file starts fresh each time. It only compares the four examples
+in one run. It does not make payments, send emails or write to a spreadsheet.
+
+To check an invoice against previous runs, see extra/Two-emails.txt.
+That optional exercise needs Gmail, Gemini and an n8n data table.
+Use fictional data for both exercises.

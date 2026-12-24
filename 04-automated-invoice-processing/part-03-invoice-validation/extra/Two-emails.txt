@@ -1,0 +1,53 @@
+Build With Emeka | Optional exercise for Part 3
+What if the same invoice arrives tomorrow?
+
+The practice workflow starts fresh every time. This second workflow saves
+a supplier and invoice number together so n8n can recognise them later.
+
+Use a test inbox and the fictional PDF in this download. Keep the workflow
+unpublished while testing. Google Gemini receives the invoice text and may
+use quota or incur charges. No sign-in details are included.
+
+Set up the saved list
+
+1. In your n8n project, open Data tables. Create an empty table named
+   Emeka_Invoice_Demo_P3. If the name is already taken, use a fresh table
+   name and select it in both table steps below. Leave existing data alone.
+2. Add one String (text) column named invoice_key.
+3. Open a new, blank workflow in that project. Import 02-Part-3-With-Gmail.json.
+   It includes the Gmail and Gemini steps from Part 2.
+4. Select your test account in Gmail Trigger and your own Gemini connection
+   in Google Gemini Chat Model. Choose a model available to your account.
+5. Check that Read demo register and Save reference both use your new table.
+   If needed, select it from the list in each step.
+   Read demo register should get all rows, with Execute Once and Always
+   Output Data switched on in Settings. That lets an empty list work.
+   Save reference should insert a row with this expression for invoice_key
+   {{ $json.invoice_key }}
+6. Keep the name Information Extractor. Check invoices looks for this name.
+
+Try two separate emails
+
+1. Send a message to the test inbox with the subject Invoice Emeka-P3-1001.
+   Attach only INV-1001-demo.pdf, keeping that exact filename.
+2. Fetch a test event in Gmail Trigger. Verify the message and PDF before
+   running the remaining steps. Leave all results unpinned.
+3. Run the checks. Compare the extracted details with the PDF. For a new
+   table, INV-1001 should be READY TO RECORD. Let the workflow run through
+   Save reference once, then refresh the table. Expect one saved reference.
+4. Send another email with the same subject and PDF. Use a fresh run and
+   confirm that Gmail Trigger found the new message. Run the whole check,
+   including Read demo register. The second copy should be marked POSSIBLE
+   DUPLICATE and routed to Needs a person. The table should still have one row.
+
+If the first copy is flagged, check for an earlier entry from a rehearsal.
+If no rows appear, check the table name in both nodes and Always Output Data
+on Read demo register. If your version lacks Data Table, use the main practice
+workflow instead.
+
+This is a small teaching example. Run tests one at a time. Overlapping
+runs can miss each other's updates. A changed supplier spelling may also
+escape detection. The table stores a reference only. It does not prove
+that an invoice was recorded, approved or paid.
+
+https://docs.n8n.io/data/data-tables/

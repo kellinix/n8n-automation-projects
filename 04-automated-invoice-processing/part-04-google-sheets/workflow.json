@@ -1,0 +1,360 @@
+{
+  "name": "Part 4 | Save checked invoices to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {},
+      "name": "Start here",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        112
+      ],
+      "id": "60f10431-4b55-41dc-8b30-dd98c95e5c2b"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "326298bf-90b7-46b8-9b84-213c327f5676",
+              "name": "Second invoice total",
+              "type": "number",
+              "value": 264
+            }
+          ]
+        },
+        "options": {}
+      },
+      "name": "Try a different total",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        112
+      ],
+      "id": "6f640a46-e527-4aed-82ea-0dce97323e3e"
+    },
+    {
+      "parameters": {
+        "jsCode": "const first = {\n  \"invoice_number\": \"INV-1001\",\n  \"supplier\": \"Northbridge Office Supplies\",\n  \"customer\": \"Oakfield Retail Ltd\",\n  \"invoice_date\": \"2026-12-17\",\n  \"due_date\": \"2027-01-16\",\n  \"currency\": \"GBP\",\n  \"subtotal\": 220,\n  \"vat_amount\": 44,\n  \"total\": 264\n};\nconst secondTotal = $input.first().json['Second invoice total'];\nreturn [\n  first,\n  {...first, invoice_number:'INV-1002', total:secondTotal},\n  {...first, invoice_number:'INV-1003', due_date:null},\n  {...first}\n].map(output=>({json:{output},pairedItem:{item:0}}));"
+      },
+      "name": "Four practice invoices",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        112
+      ],
+      "id": "aa880693-1f67-4b40-aaf2-bcca80f06904"
+    },
+    {
+      "parameters": {
+        "jsCode": "const incoming = $input.all();\nconst saved = new Set();\n// Check simple GBP invoices. All amounts are compared in whole pence.\nconst tidy = value => typeof value === 'string' ? value.trim().replace(/\\s+/g,' ') : '';\nconst keyFor = row => JSON.stringify([tidy(row.supplier).toLowerCase(), tidy(row.invoice_number).toUpperCase()]);\nconst validDate = s => /^\\d{4}-\\d\\d-\\d\\d$/.test(s) && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;\nfunction pence(n) {\n  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 1e9) return null;\n  const p = Math.round(n*100);\n  return p/100 === n ? p : null;\n}\nconst pounds = p => '£' + (p/100).toFixed(2).replace(/\\.00$/, '');\nconst seenHere = new Set();\nreturn incoming.map(({json}, i) => {\n  const r = json.output ?? {};\n  const issues = [];\n  const fields = {invoice_number:'invoice number',supplier:'supplier',customer:'customer',currency:'currency',invoice_date:'invoice date',due_date:'due date'};\n  for (const [field, label] of Object.entries(fields)) {\n    if (!tidy(r[field])) issues.push('Missing ' + label + '.');\n  }\n  if (tidy(r.currency) && tidy(r.currency).toUpperCase() !== 'GBP') issues.push('Only GBP is supported in this example.');\n  for (const d of ['invoice_date','due_date']) {\n    if (tidy(r[d]) && !validDate(r[d])) issues.push('Check the ' + d.replace('_',' ') + '.');\n  }\n  if (validDate(r.invoice_date) && validDate(r.due_date) && r.due_date < r.invoice_date) issues.push('Due date comes before the invoice date.');\n  const values = ['subtotal','vat_amount','total'].map((field,j) => {\n    const p = pence(r[field]);\n    if (p === null) issues.push('Missing or invalid ' + ['subtotal','VAT amount','total'][j] + '.');\n    return p;\n  });\n  const [base, tax, total] = values;\n  if (values.every(v => v !== null) && tidy(r.currency).toUpperCase()==='GBP' && base+tax !== total) {\n    issues.push('Expected ' + pounds(base+tax) + ', got ' + pounds(total) + '. Difference ' + pounds(Math.abs(base+tax-total)) + '.');\n  }\n  const key = keyFor(r);\n  const canMatch = tidy(r.supplier) && tidy(r.invoice_number);\n  const previous = canMatch && saved.has(key);\n  const repeat = canMatch && seenHere.has(key);\n  if (canMatch) seenHere.add(key);\n  const decision = previous || repeat ? 'POSSIBLE DUPLICATE' : issues.length ? 'CHECK DETAILS' : 'READY TO RECORD';\n  if (previous) issues.unshift('Same supplier and number already in the register.');\n  else if (repeat) issues.unshift('Same supplier and number appeared earlier in this group.');\n  const result = {\n    invoice_number:r.invoice_number ?? null, decision, reason:issues.join(' ') || 'Details present and total adds up.',\n    subtotal:r.subtotal ?? null, vat_amount:r.vat_amount ?? null, total:r.total ?? null,\n    due_date:r.due_date ?? null, supplier:r.supplier ?? null, customer:r.customer ?? null,\n    invoice_date:r.invoice_date ?? null, currency:r.currency ?? null\n  };\n  return {json: result, pairedItem:{item:i}};\n});\n"
+      },
+      "name": "Check invoices",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        112
+      ],
+      "id": "967a63dc-9d48-4103-88a6-834d8ce08e58"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1296470-50c0-4849-8459-ce32b704ec90",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "READY TO RECORD",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Ready to record?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        112
+      ],
+      "id": "dc21237f-3c5d-46ab-8cb9-31b7ff9bd16c"
+    },
+    {
+      "parameters": {},
+      "name": "Ready to record",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        0
+      ],
+      "id": "dcdcc7a6-18ce-4782-bc2f-bbc177311c8b"
+    },
+    {
+      "parameters": {},
+      "name": "Needs a person",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1104,
+        224
+      ],
+      "id": "dd7ba712-9bef-4fd7-93dc-1c7a16a5cb36"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare the approved-for-recording data for the sheet. No payment is approved.\nreturn $input.all().map(({json: r}, i) => {\n  const supplierKey = r.supplier.trim().replace(/\\s+/g, ' ').toLowerCase();\n  const invoiceNumber = r.invoice_number.trim().toUpperCase();\n  return {\n    json: {\n      invoice_number: r.invoice_number,\n      supplier: r.supplier,\n      customer: r.customer,\n      invoice_date: r.invoice_date,\n      due_date: r.due_date,\n      currency: r.currency,\n      subtotal: r.subtotal,\n      vat_amount: r.vat_amount,\n      total: r.total,\n      decision: r.decision,\n      invoice_key: supplierKey + ' | ' + invoiceNumber\n    },\n    pairedItem: { item: i }\n  };\n});"
+      },
+      "name": "Prepare spreadsheet row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        0
+      ],
+      "id": "71eb0b13-20f6-43d2-9f48-8aafd23d8eb3"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "invoice_key"
+          ],
+          "schema": [
+            {
+              "id": "invoice_number",
+              "displayName": "invoice_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "supplier",
+              "displayName": "supplier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer",
+              "displayName": "customer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_date",
+              "displayName": "invoice_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "due_date",
+              "displayName": "due_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subtotal",
+              "displayName": "subtotal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat_amount",
+              "displayName": "vat_amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision",
+              "displayName": "decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "invoice_key",
+              "displayName": "invoice_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1552,
+        0
+      ],
+      "id": "ab3775bc-2496-45fa-a2db-bf3993e2cb9d",
+      "name": "Append or update row in sheet"
+    }
+  ],
+  "connections": {
+    "Start here": {
+      "main": [
+        [
+          {
+            "node": "Try a different total",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Try a different total": {
+      "main": [
+        [
+          {
+            "node": "Four practice invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Four practice invoices": {
+      "main": [
+        [
+          {
+            "node": "Check invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check invoices": {
+      "main": [
+        [
+          {
+            "node": "Ready to record?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready to record?": {
+      "main": [
+        [
+          {
+            "node": "Ready to record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs a person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ready to record": {
+      "main": [
+        [
+          {
+            "node": "Prepare spreadsheet row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare spreadsheet row": {
+      "main": [
+        [
+          {
+            "node": "Append or update row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "pinData": {}
+}

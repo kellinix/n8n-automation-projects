@@ -1,0 +1,28 @@
+BUILD WITH EMEKA
+n8n Invoice Automation System | Part 4
+
+START HERE
+
+Choose the starter file to build the Sheets node alongside the video. The completed workflow.json is also included. See README.md for the completed workflow setup. Its final test total is 264, as in the recording. Both files use fictional invoices.
+
+1. Extract this ZIP. Import 01-Part-4-Starter.json into a NEW n8n workflow.
+2. Run it once. The Prepare spreadsheet row node should show one item for INV-1001. Needs a person should receive three.
+3. In Google Sheets, create a new blank spreadsheet called Invoice Register - Practice. Rename its first tab Invoice (or Invoices; select that exact tab in n8n). Copy the entire single line in 02-Sheet-Headers.txt, then paste it into cell A1. Check that the labels occupy columns A through K (one label per cell). If your pasted line stays in one cell, split it using Data > Split text to columns (Tab), or type the 11 labels separately.
+4. In n8n, add a Google Sheets node after Prepare spreadsheet row. Select Append or Update Row (inside Sheet Within Document).
+5. Connect your own Google Sheets OAuth2 credential. On self-hosted n8n, enable both Google Sheets API and Google Drive API in Google Cloud first. You may reuse the OAuth client from the Gmail tutorial if it is the same project and callback, but create a separate Sheets credential and sign in again. Never share credentials.
+6. Select Invoice Register - Practice and the Invoice tab (or Invoices if that is what you named it). Set Mapping Column Mode to Map Automatically. Set Column to Match On to invoice_key. The headers must be identical to the incoming fields. You can rename the node Save invoice if you like.
+7. Execute the whole workflow. Return to Google Sheets. Only INV-1001 should appear (£264).
+8. Open Try a different total, change 280 to 264, save the change, and execute the whole workflow. INV-1002 should now appear too. Run once again; there should still be two invoice rows (excluding the header), not four.
+
+EXPECTED TESTS
+Original total 280: 1 ready, 3 need a person; register contains INV-1001.
+Corrected total 264: 2 ready, 2 need a person; register contains INV-1001 and INV-1002.
+Repeat 264: same two register rows. No extra copies in this sequential practice run.
+The missing due date and repeated reference stay on the review branch, which does not write to Sheets.
+
+Notes: Part 4 uses the same fictional input from Part 3, so Gmail and Gemini are not required. The unique key combines the supplier and invoice number. Append or Update Row can overwrite a matching row, so this is a practice register, not a payment approval system or a production-grade duplicate prevention mechanism. Run one execution at a time; check real invoice revisions with a person rather than silently overwriting them. No real payments are made.
+
+Official references:
+https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.googlesheets/sheet-operations/
+https://docs.n8n.io/integrations/builtin/credentials/google/oauth-single-service/
+

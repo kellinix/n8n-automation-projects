@@ -1,0 +1,31 @@
+BUILD WITH EMEKA | PART 5
+Invoice approval using Gmail and Google Sheets
+
+PRIOR TO RECORDING
+1. Start your existing n8n instance and keep it running. Have your Part 1 Gmail OAuth2 and Part 4 Google Sheets OAuth2 credentials working. For self-hosted n8n, the existing Cloud project needs Gmail API, Google Sheets API and Google Drive API enabled. If your Google OAuth test authorization expired, reconnect before recording. Never reveal your client secrets, document ID, email address or approval URL.
+2. Open your Part 4 practice spreadsheet. Add a NEW tab named Approved. Do not reuse or clear the Invoice tab. Paste the whole single tab-separated line in 02-Approved-Sheet-Headers.txt into A1 (A through M, one header per cell).
+3. Import 01-Part-5-Starter.json in a new n8n workflow. No live credentials are included. The test total is deliberately 280. Run the starter only: One invoice for approval should show INV-1001, GBP 264; Needs a person should have three items.
+4. Keep 03-Copy-and-Paste.txt open and the fictional sample invoice from Part 1 handy. For rehearsing only, 04-Completed-Reference.json has the configured node structure. Import that in a separate workflow if desired, set its test inbox and credentials, select your sheet/tab and verify settings. Do not run both workflows.
+
+BUILD ON CAMERA
+1. Add Gmail after One invoice for approval, choose Send and Wait for Response (also called Send and Wait for Approval in some versions), Message, your Gmail credential. Set To to your own test inbox. Set subject and message to Expression and paste the snippets. Response Type: Approval; Approval Options: Approve and Disapprove. Labels: Approve / Decline. If available, add Limit Wait Time (10 minutes). Rename node Request invoice approval.
+2. Add an IF node after Gmail and rename Approved?. Set Value 1 to the supplied expression, select Boolean > is true. This checks for the boolean true, with all missing/false values blocked.
+3. On true output add a Code node named Prepare approved row; Run Once for All Items; paste the code. On false output add No Operation, rename Not approved or no response. No Sheets node follows false.
+4. After Prepare approved row add Google Sheets, connect your existing Sheets credential. Sheet Within Document > Append or Update Row. Select prior practice spreadsheet and NEW Approved tab, Map Automatically, match invoice_key. Rename Save approved invoice.
+5. Test the complete workflow once: execute, open your test inbox on the SAME computer as localhost n8n, and click Decline (complete any confirmation page). Return to n8n and confirm false branch; Approved tab must have ONLY headers. Wait for execution to finish.
+6. Execute again (new email). Click Approve. Confirm true branch, Prepare approved row output, then show Approved tab with INV-1001, 264 and APPROVED.
+7. Optional: approve another repeat after the two tests and confirm just one keyed row remains. Do not run concurrent tests; don't use old links. The new tab preserves Part 4 output.
+
+IMPORTANT
+The example intentionally processes only one eligible invoice per run to keep the approval tied to the correct record. The other three test records remain on Needs a person. Do not set total to 264 in this exercise, because it creates two eligible invoices and the guard then stops the run. For real multi-invoice workflows use per-invoice approval and reliable workflow/record identity, authorization, identity verification, audit history and concurrency safeguards. An approved row here permits recording, not payment. The Gmail link is a practice approval, not proof of the person's identity. Do not forward it or expose it in the video. If localhost is in the link, open on the n8n host PC; another device cannot use that same localhost link. Do not expose your local server to the internet just for this demo. A reachable secured deployment is needed for remote approval. Expired or missing responses must not save rows.
+
+Expected response: Gmail approval returns data.approved true or false. A timeout may lack the field. Verify output in the execution, and keep non-true values on the blocked branch. The restored timestamp is the time n8n builds the approved row, not independent proof of who approved.
+No paid AI API is needed. This is a recording exercise, not a production system.
+
+Official n8n references:
+https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.gmail/message-operations/
+https://docs.n8n.io/integrations/builtin/app-nodes/n8n-nodes-base.googlesheets/sheet-operations/
+https://github.com/n8n-io/n8n/blob/master/packages/nodes-base/utils/sendAndWait/utils.ts
+
+TROUBLESHOOTING
+If only a data column is saved, Gmail returned the approval response instead of the invoice. Do not return only $input.all(). Use the complete Prepare approved row snippet from 03-Copy-and-Paste.txt to recover the original invoice and add approval_status and approval_recorded_at. Remove the earlier failed test row and extra data column from your PRACTICE spreadsheet before repeating the test. Never delete real records.

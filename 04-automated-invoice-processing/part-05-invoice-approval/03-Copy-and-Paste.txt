@@ -1,0 +1,36 @@
+PART 5 | COPY AND PASTE
+
+GMAIL SUBJECT (switch to Expression and paste)
+{{ 'Invoice approval required: ' + $json.invoice_number }}
+
+GMAIL MESSAGE (switch to Expression and paste)
+{{ 'Please review this fictional invoice before it is recorded.<br><br>Invoice: ' + $json.invoice_number + '<br>Supplier: ' + $json.supplier + '<br>Customer: ' + $json.customer + '<br>Subtotal: ' + $json.currency + ' ' + $json.subtotal + '<br>VAT: ' + $json.vat_amount + '<br>Total: ' + $json.total + ' ' + $json.currency + '<br>Due date: ' + $json.due_date + '<br><br>Approve only if the details match the original bill. This is a practice request, not a payment.' }}
+
+IF NODE - VALUE 1 (switch to Expression and paste)
+{{ $json.data?.approved === true }}
+Select Boolean > is true. Use strict checking. The false output means not approved or no response, not necessarily declined.
+
+CODE NODE - name: Prepare approved row
+Mode: Run Once for All Items; Language: JavaScript
+// Only an explicit approval may reach this step.
+if ($input.first().json.data?.approved !== true) {
+  throw new Error('No explicit approval. Nothing will be saved.');
+}
+
+// Gmail returns the decision, so bring back the invoice from before the email.
+const invoice = $('One invoice for approval').first().json;
+return [{
+  json: {
+    ...invoice,
+    approval_status: 'APPROVED',
+    approval_recorded_at: new Date().toISOString()
+  }
+}];
+
+SHEET NODE
+Resource: Sheet Within Document
+Operation: Append or Update Row
+Document: your practice spreadsheet from Part 4
+Sheet tab: Approved
+Mapping Column Mode: Map Automatically
+Column to Match On: invoice_key
